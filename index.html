@@ -294,7 +294,9 @@ const fmtNum = n => Math.round(n).toLocaleString('en-US');
 const fmtTime = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); };
 const store = {
   get(k, d) { try { const v = window.localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } },
-  set(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* blocked storage is fine */ } }
+  set(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* blocked storage is fine */ } },
+  getJson(k, d) { try { const v = window.localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  setJson(k, o) { try { window.localStorage.setItem(k, JSON.stringify(o)); } catch (e) { /* blocked storage is fine */ } }
 };
 const PREF = { sound: store.get('cc_snd', '1') === '1', music: store.get('cc_mus', '1') === '1', vibe: store.get('cc_vib', '1') === '1', hints: store.get('cc_hint', '1') === '1' };
 const savePref = () => { store.set('cc_snd', PREF.sound ? '1' : '0'); store.set('cc_mus', PREF.music ? '1' : '0'); store.set('cc_vib', PREF.vibe ? '1' : '0'); store.set('cc_hint', PREF.hints ? '1' : '0'); };
@@ -1384,7 +1386,7 @@ $('btnRestart').onclick = startGame; $('btnSet1').onclick = () => openSettings('
 $('btnPause').onclick = togglePause; $('btnSound').onclick = () => { PREF.sound = !PREF.sound; savePref(); SND.init(); SND.apply(); syncSettings(); }; $('btnFull').onclick = toggleFullscreen; $('optFull').onclick = toggleFullscreen;
 $('optSound').onclick = () => toggleOpt('sound'); $('optMusic').onclick = () => toggleOpt('music'); $('optVibe').onclick = () => toggleOpt('vibe'); $('optHint').onclick = () => toggleOpt('hints');
 els.name.value = store.get('cc_name', ''); els.dept.value = store.get('cc_dept', ''); G.name = cleanName(els.name.value); G.dept = cleanDept(els.dept.value); G.locked = store.get('cc_locked', '') === '1' && !!G.name && !!G.dept; G.best = +store.get('cc_best', 0); G.bestTime = +store.get('cc_besttime', 0); els.bestMenu.textContent = fmtNum(G.best);
-buildLegend(); syncSettings(); resize(); newGrid(); goMenu(); loadData(); renderInstall(); setTimeout(bootDone, 4500);
+setTimeout(bootDone, 4500); buildLegend(); syncSettings(); resize(); newGrid(); goMenu(); loadData(); renderInstall();
 $('btnInstMenu').onclick = doInstall; $('btnInstall').onclick = doInstall; $('instOk').onclick = closeInstHelp; $('instClose').onclick = closeInstHelp;
 $('btnSwitch').onclick = () => { G.locked = false; store.set('cc_locked', ''); G.status = null; els.name.value = ''; els.dept.value = ''; G.name = ''; G.dept = ''; renderPlayInfo(); try { els.name.focus(); } catch (e) { /* ignore */ } };
 [els.name, els.dept].forEach(i => { i.addEventListener('animationend', () => i.classList.remove('shake')); i.addEventListener('keydown', e => { if (e.key === 'Enter') startGame(); e.stopPropagation(); }); }); requestAnimationFrame(loop);
