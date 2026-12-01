@@ -5,6 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#2b1a0c">
+  <meta name="description" content="Match chemicals, beat one pest per round and defend the castle. Christmas Edition!">
   <title>Chem Clash - Christmas Edition</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -140,6 +141,15 @@ body.portrait .menu-card{padding:16px 14px}
 @media (max-height:520px){.xmas-badge{margin:4px 0 0;padding:2px 12px}}
 .menu-card{border:3px solid transparent !important;background:linear-gradient(#120d36,#120d36) padding-box,repeating-linear-gradient(45deg,#d71920 0 12px,#fff 12px 24px) border-box !important}
 .boot-sub{color:#ff6b6b !important}
+
+/* ---------- quit button + tap to start ---------- */
+.btn.danger{background:linear-gradient(180deg,#ff8f8f,#e03a3a 55%,#b01c24) !important;box-shadow:0 5px 0 #6e0f16,0 10px 20px rgba(0,0,0,.4) !important}
+.btn.danger.arm{animation:quitpulse .5s ease-in-out infinite alternate}
+@keyframes quitpulse{to{transform:scale(1.05)}}
+.small-card .set-actions{display:flex;gap:12px;justify-content:center;margin-top:6px}
+.small-card .set-actions .btn{flex:1 1 0;min-width:0;max-width:220px;margin:6px 0;padding:0 14px}
+.boot.tap .boot-txt{font-family:var(--title);font-size:20px;letter-spacing:4px;color:var(--gold);opacity:1;animation:quitpulse .7s ease-in-out infinite alternate}
+.boot.tap .boot-bar{opacity:.35}
 </style>
 
 </head>
@@ -209,7 +219,18 @@ body.portrait .menu-card{padding:16px 14px}
       <button id="optFull" class="btn ghost opt">FULL SCREEN</button>
       <div class="inst-note" id="instNote"></div>
       <button id="btnInstall" class="btn ghost opt hidden" type="button">INSTALL APP</button>
-      <button id="btnBack" class="btn big">BACK</button>
+      <div class="set-actions">
+        <button id="btnBack" class="btn big">BACK</button>
+        <button id="btnQuit" class="btn danger big" type="button">QUIT GAME</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="bye" class="overlay hidden" style="z-index:500">
+    <div class="card small-card">
+      <h2>THANKS FOR PLAYING!</h2>
+      <p style="margin:0 0 12px">You can close this app now.</p>
+      <button id="btnPlayAgain" class="btn big" type="button">PLAY AGAIN</button>
     </div>
   </div>
 
@@ -1299,7 +1320,17 @@ function submitScore(payload, done) {
 const cleanName = v => String(v || '').replace(/[\u0000-\u001f<>&"\\\/]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
 const cleanDept = v => String(v || '').replace(/[\u0000-\u001f<>&"\\\/]/g, '').replace(/\s+/g, ' ').trim().slice(0, 22);
 let bootT0 = performance.now(), bootGone = false;
-function bootDone() { if (bootGone) return; bootGone = true; setTimeout(() => { els.boot.classList.add('gone'); setTimeout(() => show(els.boot, false), 500); }, Math.max(0, 1500 - (performance.now() - bootT0))); }
+function musicStart() { try { SND.init(); if (SND.ctx) { SND.intense = false; SND.startMusic(); } } catch (e) { /* ignore */ } }
+function bootDone() {
+  if (bootGone) return; bootGone = true;
+  const leave = () => { els.boot.classList.add('gone'); setTimeout(() => show(els.boot, false), 500); };
+  setTimeout(() => {
+    if (/[?&]nogate/.test(location.search)) { leave(); return; }
+    const t = els.boot.querySelector('.boot-txt'); if (t) t.textContent = 'TAP TO START'; els.boot.classList.add('tap'); let went = false;
+    const go = () => { if (went) return; went = true; document.removeEventListener('keydown', go); els.boot.removeEventListener('pointerdown', go); musicStart(); try { SND.init(); SND.apply(); SND.click(); } catch (e) { /* ignore */ } goLandscape(); leave(); };   // the tap lets the browser allow sound, fullscreen and landscape
+    els.boot.addEventListener('pointerdown', go); document.addEventListener('keydown', go);
+  }, Math.max(0, 1500 - (performance.now() - bootT0)));
+}
 function srv() { return (window.google && google.script && google.script.run) ? google.script.run : (window.MFF_API ? apiRunner(String(window.MFF_API)) : null); }
 function loadData() { const s = srv(); if (!s) { board = localBoards().board; renderBoard(els.boardMenu, meObj()); bootDone(); return; } s.withSuccessHandler(applyData).withFailureHandler(() => { board = localBoards().board; renderBoard(els.boardMenu, meObj()); bootDone(); }).getGameData(); }
 function tryFullscreen() { const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen; if (f) { try { const r = f.call(el); if (r && r.then) return r.then(() => true, () => false); return Promise.resolve(true); } catch (_) { /* iOS blocks this */ } } return Promise.resolve(false); }
@@ -1333,12 +1364,12 @@ function beginGame() {
   SND.init(); SND.apply(); overShown = false; show(els.menu, false); show(els.over, false); show(els.pause, false); show(els.settings, false); show(els.hudBtns, true);
   resetGame(); SND.intense = false; if (SND.ctx) { SND.stopMusic(); SND.startMusic(); } SND.bells(5); SND.voice('start'); keepAwake();
 }
-function goMenu() { G.state = 'menu'; show(els.menu, true); show(els.over, false); show(els.pause, false); show(els.settings, false); show(els.hudBtns, false); if (SND.ctx) SND.stopMusic(); enemies = []; shots = []; renderBoard(els.boardMenu, meObj()); els.bestMenu.textContent = fmtNum(G.best); refreshStatus(); }
+function goMenu() { G.state = 'menu'; show(els.menu, true); show(els.over, false); show(els.pause, false); show(els.settings, false); show(els.hudBtns, false); musicStart(); enemies = []; shots = []; renderBoard(els.boardMenu, meObj()); els.bestMenu.textContent = fmtNum(G.best); refreshStatus(); }
 function pauseGame() { if (G.state !== 'playing') return; G.state = 'paused'; show(els.pause, true); if (SND.ctx) SND.stopMusic(); drag = null; }
 function resumeGame() { if (G.state !== 'paused') return; G.state = 'playing'; show(els.pause, false); show(els.settings, false); if (SND.ctx) SND.startMusic(); }
 function togglePause() { if (G.state === 'playing') pauseGame(); else if (G.state === 'paused' && els.settings.classList.contains('hidden')) resumeGame(); }
 function openSettings(from) { settingsFrom = from; show(els.settings, true); syncSettings(); if (from === 'pause') show(els.pause, false); else show(els.menu, false); }
-function closeSettings() { show(els.settings, false); if (settingsFrom === 'pause') show(els.pause, true); else show(els.menu, true); }
+function closeSettings() { quitReset(); show(els.settings, false); if (settingsFrom === 'pause') show(els.pause, true); else show(els.menu, true); }
 function syncSettings() { [['optSound', 'sound', 'SOUND EFFECTS'], ['optMusic', 'music', 'MUSIC'], ['optVibe', 'vibe', 'VIBRATION'], ['optHint', 'hints', 'MOVE HINTS']].forEach(o => { const b = $(o[0]); b.textContent = o[2] + ': ' + (PREF[o[1]] ? 'ON' : 'OFF'); b.classList.toggle('off', !PREF[o[1]]); }); $('btnSound').classList.toggle('off', !PREF.sound); }
 function toggleOpt(k) { PREF[k] = !PREF[k]; savePref(); SND.init(); SND.apply(); syncSettings(); if (k === 'music' && G.state === 'paused') { /* music restarts on resume */ } }
 function showOver() {
@@ -1444,6 +1475,23 @@ function doInstall() {
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INST.deferred = e; INST.state = 'ready'; renderInstall(); });
 window.addEventListener('appinstalled', () => { INST.deferred = null; INST.state = 'installed'; renderInstall(); });
 
+
+let quitArm = 0, quitTimer = 0;
+function quitReset() { clearTimeout(quitTimer); quitArm = 0; const b = $('btnQuit'); if (b) { b.textContent = 'QUIT GAME'; b.classList.remove('arm'); } }
+function quitPress() {
+  SND.init(); SND.click();
+  if (!quitArm) { quitArm = 1; const b = $('btnQuit'); b.textContent = 'TAP AGAIN TO QUIT'; b.classList.add('arm'); quitTimer = setTimeout(quitReset, 3200); return; }
+  quitReset(); quitApp();
+}
+function quitApp() {
+  if (G.state === 'playing') G.state = 'paused';
+  try { SND.stopMusic(); } catch (e) { /* ignore */ }
+  try { if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) { /* ignore */ }
+  show(els.settings, false); show(els.pause, false); show(els.menu, false); show($('bye'), true);
+  try { window.close(); } catch (e) { /* ignore */ }
+}
+$('btnQuit').onclick = quitPress; $('btnPlayAgain').onclick = () => { try { location.reload(); } catch (e) { /* ignore */ } };
+
 /* ============================== LAYOUT + LOOP ======================== */
 function resize() {
   const vw = window.innerWidth, vh = window.innerHeight, asp = vw / vh; DPR = Math.min(2, window.devicePixelRatio || 1);
@@ -1470,7 +1518,7 @@ $('btnRestart').onclick = startGame; $('btnSet1').onclick = () => openSettings('
 $('btnPause').onclick = togglePause; $('btnSound').onclick = () => { PREF.sound = !PREF.sound; savePref(); SND.init(); SND.apply(); syncSettings(); }; $('btnFull').onclick = toggleFullscreen; $('optFull').onclick = toggleFullscreen;
 $('optSound').onclick = () => toggleOpt('sound'); $('optMusic').onclick = () => toggleOpt('music'); $('optVibe').onclick = () => toggleOpt('vibe'); $('optHint').onclick = () => toggleOpt('hints');
 els.name.value = store.get('cc_name', ''); els.dept.value = store.get('cc_dept', ''); G.name = cleanName(els.name.value); G.dept = cleanDept(els.dept.value); G.locked = store.get('cc_locked', '') === '1' && !!G.name && !!G.dept; G.best = +store.get('cc_best', 0); G.bestTime = +store.get('cc_besttime', 0); els.bestMenu.textContent = fmtNum(G.best);
-setTimeout(bootDone, 4500); buildLegend(); syncSettings(); resize(); newGrid(); goMenu(); loadData(); renderInstall();
+musicStart(); setTimeout(bootDone, 4500); buildLegend(); syncSettings(); resize(); newGrid(); goMenu(); loadData(); renderInstall();
 $('btnInstMenu').onclick = doInstall; $('btnInstall').onclick = doInstall; $('instOk').onclick = closeInstHelp; $('instClose').onclick = closeInstHelp;
 $('btnSwitch').onclick = () => { G.locked = false; store.set('cc_locked', ''); G.status = null; els.name.value = ''; els.dept.value = ''; G.name = ''; G.dept = ''; renderPlayInfo(); try { els.name.focus(); } catch (e) { /* ignore */ } };
 [els.name, els.dept].forEach(i => { i.addEventListener('animationend', () => i.classList.remove('shake')); i.addEventListener('keydown', e => { if (e.key === 'Enter') startGame(); e.stopPropagation(); }); }); requestAnimationFrame(loop);
