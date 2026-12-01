@@ -1226,7 +1226,7 @@ let bootT0 = performance.now(), bootGone = false;
 function bootDone() { if (bootGone) return; bootGone = true; setTimeout(() => { els.boot.classList.add('gone'); setTimeout(() => show(els.boot, false), 500); }, Math.max(0, 1500 - (performance.now() - bootT0))); }
 function srv() { return (window.google && google.script && google.script.run) ? google.script.run : (window.MFF_API ? apiRunner(String(window.MFF_API)) : null); }
 function loadData() { const s = srv(); if (!s) { board = localBoards().board; renderBoard(els.boardMenu, meObj()); bootDone(); return; } s.withSuccessHandler(applyData).withFailureHandler(() => { board = localBoards().board; renderBoard(els.boardMenu, meObj()); bootDone(); }).getGameData(); }
-function tryFullscreen() { const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen; if (f) { try { const r = f.call(el); if (r && r.catch) r.catch(() => {}); } catch (_) { /* iOS blocks this */ } } }
+function tryFullscreen() { const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen; if (f) { try { const r = f.call(el); if (r && r.then) return r.then(() => true, () => false); return Promise.resolve(true); } catch (_) { /* iOS blocks this */ } } return Promise.resolve(false); }
 function toggleFullscreen() { if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } else tryFullscreen(); }
 let claiming = false, readyTimer = 0;
 function readyShow() { clearTimeout(readyTimer); els.ready.classList.remove('count'); els.readyNum.className = 'ready-num'; els.readyNum.textContent = ''; els.readyTxt.textContent = 'Getting ready...'; show(els.ready, true); }
@@ -1244,7 +1244,7 @@ function startGame() {
   if (claiming) return; SND.init(); SND.apply(); SND.click();
   const nm = cleanName(els.name.value) || G.name || '', dp = cleanDept(els.dept.value);
   if (!nm || !dp) { const bad = !nm ? els.name : els.dept; bad.classList.remove('shake'); void bad.offsetWidth; bad.classList.add('shake'); try { bad.focus(); } catch (x) { /* ignore */ } els.menuTip.innerHTML = '<b style="color:#ffd84a">Please enter your name and department to play.</b>'; return; }
-  els.menuTip.innerHTML = ''; claiming = true; els.btnPlay.classList.add('busy'); if (coarse && !document.fullscreenElement) tryFullscreen(); oriLock();
+  els.menuTip.innerHTML = ''; claiming = true; els.btnPlay.classList.add('busy'); goLandscape();
   show(els.pause, false); readyShow(); const t0 = performance.now();
   claimRun(nm, dp, res => {
     claiming = false; els.btnPlay.classList.remove('busy'); G.status = res.status || G.status; if (!(res.status && res.status.name)) { G.name = nm; G.dept = dp; }
@@ -1319,7 +1319,10 @@ const coarse = matchMedia('(pointer:coarse)').matches, rotEl = $('rotateBlock');
 function oriLock() { if (!coarse) return Promise.resolve(false); try { if (screen.orientation && screen.orientation.lock) return screen.orientation.lock('landscape').then(() => true, () => false); } catch (x) { /* ignore */ } return Promise.resolve(false); }
 function blockCheck() { if (!rotEl) return; const b = coarse && window.innerHeight > window.innerWidth; rotEl.classList.toggle('on', b); if (b && G.state === 'playing') pauseGame(); }
 let wakeLock = null; function keepAwake() { try { if (navigator.wakeLock && !document.hidden) navigator.wakeLock.request('screen').then(l => { wakeLock = l; }, () => {}); } catch (x) { /* ignore */ } }
-if (rotEl) rotEl.addEventListener('click', () => { tryFullscreen(); oriLock(); });
+function goLandscape() { if (!coarse || isAppMode()) return Promise.resolve(false); const lock = () => oriLock(); if (document.fullscreenElement || document.webkitFullscreenElement) return lock(); return tryFullscreen().then(ok => { return lock().then(l => ok || l); }); }
+if (rotEl) rotEl.addEventListener('click', () => { goLandscape(); });
+/* first tap anywhere (not on INSTALL) = fullscreen + landscape lock; browsers only allow this after a tap */
+(function () { let n = 0; function first(e) { if (!coarse || isAppMode()) return cleanup(); if (e && e.target && e.target.closest && e.target.closest('#btnInstall,#btnInstMenu,#inst')) return; goLandscape().then(() => { if (document.fullscreenElement || document.webkitFullscreenElement || ++n > 2) cleanup(); }); } function cleanup() { document.removeEventListener('touchend', first, true); document.removeEventListener('click', first, true); } document.addEventListener('touchend', first, true); document.addEventListener('click', first, true); })();
 window.addEventListener('resize', blockCheck); window.addEventListener('orientationchange', () => setTimeout(blockCheck, 200)); document.addEventListener('visibilitychange', () => { if (!document.hidden && G.state === 'playing') keepAwake(); });
 blockCheck();
 
@@ -1351,10 +1354,15 @@ function renderInstall() {
   else { note = 'Add the game to your home screen so you can open it any time.'; label = 'SHOW ME HOW'; }
   els.instNote.innerHTML = note; els.btnInstall.textContent = label; els.btnInstall.classList.toggle('hidden', !showBtn); els.btnInstMenu.classList.toggle('hidden', done);
 }
+function runPrompt() { const d = INST.deferred; INST.deferred = null; try { d.prompt(); d.userChoice.then(c => { if (!(c && c.outcome === 'accepted')) openInstHelp('closed'); renderInstall(); }, () => { renderInstall(); openInstHelp('closed'); }); } catch (e) { openInstHelp('closed'); } renderInstall(); }
 function doInstall() {
   SND.init(); SND.click();
-  if (INST.deferred) { const d = INST.deferred; INST.deferred = null; try { d.prompt(); d.userChoice.then(c => { if (!(c && c.outcome === 'accepted')) openInstHelp('closed'); renderInstall(); }, () => { renderInstall(); openInstHelp('closed'); }); } catch (e) { openInstHelp('closed'); } renderInstall(); return; }
+  if (INST.deferred) { runPrompt(); return; }
   if (INST.url && window.top !== window) { let w = null; try { w = window.open(INST.url, '_blank'); } catch (e) { /* ignore */ } if (w) return; }
+  if (instKind() === 'chrome' && !INST.waiting) { /* Chrome may still be deciding: give it a moment, then fall back to steps */
+    INST.waiting = true; els.btnInstall.classList.add('busy'); const t0 = Date.now();
+    const iv = setInterval(() => { if (INST.deferred) { clearInterval(iv); INST.waiting = false; els.btnInstall.classList.remove('busy'); runPrompt(); } else if (Date.now() - t0 > 1500) { clearInterval(iv); INST.waiting = false; els.btnInstall.classList.remove('busy'); openInstHelp(); } }, 100); return;
+  }
   openInstHelp();
 }
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INST.deferred = e; INST.state = 'ready'; renderInstall(); });
