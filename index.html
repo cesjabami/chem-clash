@@ -1486,7 +1486,7 @@ function quitPress() {
 }
 function quitApp() {
   if (G.state === 'playing') G.state = 'paused';
-  try { SND.stopMusic(); } catch (e) { /* ignore */ }
+  try { bgMus = false; SND.stopMusic(); if (SND.ctx) SND.ctx.suspend(); } catch (e) { /* ignore */ }
   try { if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) { /* ignore */ }
   show(els.settings, false); show(els.pause, false); show(els.menu, false); show($('bye'), true);
   try { window.close(); } catch (e) { /* ignore */ }
@@ -1505,6 +1505,15 @@ function resize() {
 }
 window.addEventListener('resize', resize); window.addEventListener('orientationchange', () => { setTimeout(resize, 150); setTimeout(resize, 500); }); document.addEventListener('fullscreenchange', () => setTimeout(resize, 150));
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); }); window.addEventListener('blur', () => pauseGame());
+/* background audio: silence everything when the app is hidden, swiped away or quit; bring the music back on return */
+let bgMus = false;
+function bgAudio(off) { try { const c = SND.ctx; if (!c) return;
+  if (off) { bgMus = !!SND.playing; SND.stopMusic(); if (c.state === 'running') c.suspend(); }
+  else if (!document.hidden) { c.resume(); if (bgMus && G.state !== 'paused') SND.startMusic(); bgMus = false; } } catch (e) { /* ignore */ } }
+document.addEventListener('visibilitychange', () => bgAudio(document.hidden));
+window.addEventListener('pagehide', () => bgAudio(true));
+window.addEventListener('pageshow', () => bgAudio(false));
+document.addEventListener('freeze', () => bgAudio(true));
 let last = 0;
 function loop(ms) {
   const t = ms / 1000, dt = Math.min(0.05, t - last || 0.016); last = t;
