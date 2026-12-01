@@ -1,12 +1,12 @@
 {
-  "name": "Chem Clash",
+  "name": "Chem Clash: Christmas Edition",
   "short_name": "Chem Clash",
   "description": "MAPECON pest-control game: match chemicals, beat one pest per round.",
   "id": "./",
   "start_url": "./?source=app",
   "scope": "./",
   "display": "fullscreen",
-  "background_color": "#2b1a0c",
+  "background_color": "#0d1a4a",
   "theme_color": "#2b1a0c",
   "lang": "en",
   "categories": [
