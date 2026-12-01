@@ -2,7 +2,7 @@
   "name": "Chem Clash: Christmas Edition",
   "short_name": "Chem Xmas",
   "description": "Match chemicals, beat one pest per round and defend the castle. Christmas Edition!",
-  "id": "./",
+  "id": "/chem-clash/",
   "start_url": "./?source=app",
   "scope": "./",
   "display": "fullscreen",
