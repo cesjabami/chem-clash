@@ -174,8 +174,8 @@ body.portrait .menu-card{padding:16px 14px}
       <div class="sub">MAPECON TECHNICIAN</div>
       <div class="goal">MATCH CHEMICALS &bull; BEAT ONE PEST PER ROUND &bull; SURVIVE</div>
       <div class="menu-row">
-        <input id="nameInput" class="in" type="text" maxlength="14" placeholder="Your name" autocomplete="off" spellcheck="false" aria-label="Your name">
-        <input id="deptInput" class="in" type="text" maxlength="22" placeholder="Department" autocomplete="off" spellcheck="false" aria-label="Department">
+        <input id="nameInput" class="in" type="text" maxlength="24" placeholder="Employee ID" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Employee ID" style="width:min(250px,70vw);text-align:center">
+        <input id="deptInput" class="in" type="hidden" hidden style="display:none" tabindex="-1" aria-hidden="true">
         <button id="btnPlay" class="btn big">PLAY</button>
         <button id="btnSet1" class="btn ghost sm">SETTINGS</button>
       </div>
@@ -1266,7 +1266,7 @@ window.addEventListener('keydown', e => { if (e.repeat) return; if (document.act
 const els = { menu: $('menu'), over: $('over'), pause: $('pause'), settings: $('settings'), hudBtns: $('hudBtns'), btnPlay: $('btnPlay'), btnAgain: $('btnAgain'), name: $('nameInput'), dept: $('deptInput'), playInfo: $('playInfo'), playInfoTxt: $('playInfoTxt'), btnSwitch: $('btnSwitch'), menuTip: $('menuTip'), btnInstMenu: $('btnInstMenu'), btnInstall: $('btnInstall'), instNote: $('instNote'), inst: $('inst'), instSub: $('instSub'), instSteps: $('instSteps'), instArrow: $('instArrow'), ready: $('ready'), readyNum: $('readyNum'), readyTxt: $('readyTxt'), boot: $('boot'), boardMenu: $('boardMenu'), boardOver: $('boardOver'), bestMenu: $('bestMenu') };
 let board = [], serverHigh = 0, overShown = false, settingsFrom = 'menu';
 function show(el, on) { el.classList.toggle('hidden', !on); queueFit(); }
-function meObj() { return G.name && G.dept ? { name: G.name, dept: G.dept } : null; }
+function meObj() { return G.name ? { name: G.name, dept: G.dept || '' } : null; }
 const nk = v => { try { return String(v == null ? '' : v).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''); } catch (e) { return String(v == null ? '' : v).toLowerCase().replace(/[^a-z0-9]+/g, ''); } };
 const pKey = (n, d) => nk(n) + '|' + nk(d);
 function renderBoard(ol, me, max) {
@@ -1295,30 +1295,33 @@ function localSave(pl) {
   if (!limited) { p.pc++; p.t += pl.score; p.g++; p.b = Math.max(p.b, pl.score); isNew = pl.score > prev; }
   m[k] = p; store.setJson('cc_players', m); return { ok: true, local: true, limited, board: localBoards().board, status: statusOf(p), isNewRecord: isNew };
 }
-function adoptIdentity(st) { if (!st || !st.name || !st.dept || (st.name === G.name && st.dept === G.dept)) return; G.name = st.name; G.dept = st.dept; els.name.value = st.name; els.dept.value = st.dept; store.set('cc_name', st.name); store.set('cc_dept', st.dept); }
-function claimRun(nm, dp, cb0) {
-  const cb = r => { if (r && r.status) adoptIdentity(r.status); cb0(r); }, pl = { name: nm, dept: dp }, local = () => cb(localStart(pl)), s = srv();
-  if (!s || G.backendOld) { local(); return; }
-  try { s.withSuccessHandler(res => { if (res && res.ok) cb(res); else local(); }).withFailureHandler(local).startRun(pl); } catch (e) { local(); }
+function adoptIdentity(st) { if (!st || !st.name || (st.name === G.name && (st.dept || '') === (G.dept || ''))) return; G.name = st.name; G.dept = st.dept || ''; if (G.locked) els.name.value = st.name; store.set('cc_name', st.name); store.set('cc_dept', G.dept); }
+function claimRun(id, cb0) {
+  const cb = r => { if (r && r.status) adoptIdentity(r.status); cb0(r); }, s = srv();
+  const offline = () => { if (G.locked && G.name && cleanId(id) === G.id) cb(localStart({ name: G.name, dept: G.dept || '' })); else cb0({ ok: false, error: 'OFFLINE' }); };
+  if (!s || G.backendOld) { offline(); return; }
+  try { s.withSuccessHandler(res => { if (res && res.ok) cb(res); else if (res && res.error === 'ID_NOT_FOUND') cb0({ ok: false, error: 'ID_NOT_FOUND' }); else offline(); }).withFailureHandler(offline).startRun({ id }); } catch (e) { offline(); }
 }
 function refreshStatus() {
-  if (!G.name || !G.dept) { G.status = null; renderPlayInfo(); return; }
-  const local = () => { G.status = statusOf(localPlayers()[pKey(G.name, G.dept)]); renderPlayInfo(); }, s = srv();
+  if (!G.id || !G.name) { G.status = null; renderPlayInfo(); return; }
+  const local = () => { G.status = statusOf(localPlayers()[pKey(G.name, G.dept || '')]); renderPlayInfo(); }, s = srv();
   if (!s || G.backendOld) { local(); return; }
-  try { s.withSuccessHandler(res => { if (res && res.ok) { G.status = res.status; adoptIdentity(res.status); renderPlayInfo(); } else local(); }).withFailureHandler(local).getPlayer({ name: G.name, dept: G.dept }); } catch (e) { local(); }
+  try { s.withSuccessHandler(res => { if (res && res.ok) { G.status = res.status; adoptIdentity(res.status); renderPlayInfo(); } else if (res && res.error === 'ID_NOT_FOUND') signOut(); else local(); }).withFailureHandler(local).getPlayer({ id: G.id }); } catch (e) { local(); }
 }
+function signOut() { G.locked = false; G.id = ''; G.name = ''; G.dept = ''; G.status = null; store.set('cc_locked', ''); store.set('cc_id', ''); store.set('cc_name', ''); store.set('cc_dept', ''); els.name.value = ''; els.dept.value = ''; renderPlayInfo(); }
 function renderPlayInfo() {
   const st = G.status, left = st ? st.left : DAILY_LIMIT, lk = !!G.locked;
-  els.playInfoTxt.innerHTML = st ? 'Games today: <b>' + st.used + ' / ' + st.limit + '</b> &middot; Your total score: <b>' + fmtNum(st.total) + '</b>' : 'You can play <b>' + DAILY_LIMIT + ' games</b> a day. Your scores add up!';
+  els.playInfoTxt.innerHTML = st ? (lk && G.name ? 'Hi <b>' + G.name + '</b>! ' : '') + 'Games today: <b>' + st.used + ' / ' + st.limit + '</b> &middot; Total score: <b>' + fmtNum(st.total) + '</b>' : (lk && G.name ? 'Hi <b>' + G.name + '</b>! Tap PLAY. ' : '<b>Type your Employee ID</b> (like HRID-2024-0037) and tap PLAY. ') + DAILY_LIMIT + ' games a day; scores add up!';
   els.playInfo.classList.toggle('out', !!st && left <= 0); els.btnPlay.classList.toggle('locked', !!st && left <= 0); els.btnPlay.textContent = st && left <= 0 ? 'TOMORROW!' : 'PLAY';
   els.menuTip.innerHTML = st && left <= 0 ? '<b style="color:#ffd84a">You used all ' + st.limit + ' games today. Come back tomorrow - your total score is safe!</b>' : '';
-  els.name.readOnly = lk; els.dept.readOnly = lk; els.name.classList.toggle('locked', lk); els.dept.classList.toggle('locked', lk); els.btnSwitch.classList.toggle('hidden', !lk);
+  els.name.readOnly = lk; els.name.placeholder = 'Employee ID'; els.dept.readOnly = true; els.name.classList.toggle('locked', lk); els.dept.classList.toggle('locked', lk); els.btnSwitch.classList.toggle('hidden', !lk);
 }
 function submitScore(payload, done) {
   const local = () => done(localSave(payload)), s = srv(); if (!s || G.backendOld) { local(); return; }
   try { s.withSuccessHandler(res => { if (res && res.ok) done(res); else local(); }).withFailureHandler(local).saveScore(payload); } catch (e) { local(); }
 }
 const cleanName = v => String(v || '').replace(/[\u0000-\u001f<>&"\\\/]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
+const cleanId = v => String(v || '').replace(/[^A-Za-z0-9\- ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
 const cleanDept = v => String(v || '').replace(/[\u0000-\u001f<>&"\\\/]/g, '').replace(/\s+/g, ' ').trim().slice(0, 22);
 let bootT0 = performance.now(), bootGone = false;
 function musicStart() { try { SND.init(); if (SND.ctx) { SND.intense = false; SND.startMusic(); } } catch (e) { /* ignore */ } }
@@ -1350,13 +1353,20 @@ function readyCount(done) {
 }
 function startGame() {
   if (claiming) return; SND.init(); SND.apply(); SND.click();
-  const nm = cleanName(els.name.value) || G.name || '', dp = cleanDept(els.dept.value);
-  if (!nm || !dp) { const bad = !nm ? els.name : els.dept; bad.classList.remove('shake'); void bad.offsetWidth; bad.classList.add('shake'); try { bad.focus(); } catch (x) { /* ignore */ } els.menuTip.innerHTML = '<b style="color:#ffd84a">Please enter your name and department to play.</b>'; return; }
+  const id = G.locked && G.id ? G.id : cleanId(els.name.value);
+  if (!id) { const bad = els.name; bad.classList.remove('shake'); void bad.offsetWidth; bad.classList.add('shake'); try { bad.focus(); } catch (x) { /* ignore */ } els.menuTip.innerHTML = '<b style="color:#ffd84a">Please type your Employee ID to play.</b>'; return; }
   els.menuTip.innerHTML = ''; claiming = true; els.btnPlay.classList.add('busy'); goLandscape();
   show(els.pause, false); readyShow(); const t0 = performance.now();
-  claimRun(nm, dp, res => {
-    claiming = false; els.btnPlay.classList.remove('busy'); G.status = res.status || G.status; if (!(res.status && res.status.name)) { G.name = nm; G.dept = dp; }
-    G.locked = true; store.set('cc_locked', '1'); store.set('cc_name', G.name); store.set('cc_dept', G.dept);
+  claimRun(id, res => {
+    claiming = false; els.btnPlay.classList.remove('busy');
+    if (!res.ok) {
+      readyHide(); if (G.state === 'paused' || G.state === 'over') goMenu();
+      const bad = els.name; bad.classList.remove('shake'); void bad.offsetWidth; bad.classList.add('shake');
+      els.menuTip.innerHTML = res.error === 'ID_NOT_FOUND' ? '<b style="color:#ffd84a">Employee ID not found. Check it and try again.</b>' : '<b style="color:#ffd84a">Cannot reach the game server. Check your internet and try again.</b>';
+      if (res.error === 'ID_NOT_FOUND' && G.locked) signOut(); return;
+    }
+    G.status = res.status || G.status; G.id = id; G.locked = true; els.name.value = G.name;
+    store.set('cc_locked', '1'); store.set('cc_id', G.id); store.set('cc_name', G.name); store.set('cc_dept', G.dept || '');
     if (!res.allowed) { readyHide(); if (G.state === 'paused' || G.state === 'over') goMenu(); renderPlayInfo(); return; }
     readyTimer = setTimeout(() => readyCount(beginGame), Math.max(0, 900 - (performance.now() - t0)));
   });
@@ -1374,7 +1384,7 @@ function closeSettings() { quitReset(); show(els.settings, false); if (settingsF
 function syncSettings() { [['optSound', 'sound', 'SOUND EFFECTS'], ['optMusic', 'music', 'MUSIC'], ['optVibe', 'vibe', 'VIBRATION'], ['optHint', 'hints', 'MOVE HINTS']].forEach(o => { const b = $(o[0]); b.textContent = o[2] + ': ' + (PREF[o[1]] ? 'ON' : 'OFF'); b.classList.toggle('off', !PREF[o[1]]); }); $('btnSound').classList.toggle('off', !PREF.sound); }
 function toggleOpt(k) { PREF[k] = !PREF[k]; savePref(); SND.init(); SND.apply(); syncSettings(); if (k === 'music' && G.state === 'paused') { /* music restarts on resume */ } }
 function showOver() {
-  overShown = true; const payload = { name: G.name, dept: G.dept, score: Math.floor(G.score), round: G.level, seconds: Math.floor(G.elapsed) };
+  overShown = true; const payload = { id: G.id, name: G.name, dept: G.dept || '', score: Math.floor(G.score), round: G.level, seconds: Math.floor(G.elapsed) };
   const newBest = G.score > G.best && G.score > 0, prevTime = +store.get('cc_besttime', 0), newTime = G.elapsed > prevTime;
   if (G.score > +store.get('cc_best', 0)) store.set('cc_best', String(Math.floor(G.score))); if (newTime) store.set('cc_besttime', String(Math.floor(G.elapsed)));
   const prevBest = G.best; G.bestTime = Math.max(prevTime, G.elapsed);
@@ -1527,11 +1537,11 @@ $('btnPlay').onclick = startGame; $('btnAgain').onclick = startGame; $('btnMenu'
 $('btnRestart').onclick = startGame; $('btnSet1').onclick = () => openSettings('menu'); $('btnSet2').onclick = () => openSettings('pause'); $('btnBack').onclick = closeSettings;
 $('btnPause').onclick = togglePause; $('btnSound').onclick = () => { PREF.sound = !PREF.sound; savePref(); SND.init(); SND.apply(); syncSettings(); }; $('btnFull').onclick = toggleFullscreen; $('optFull').onclick = toggleFullscreen;
 $('optSound').onclick = () => toggleOpt('sound'); $('optMusic').onclick = () => toggleOpt('music'); $('optVibe').onclick = () => toggleOpt('vibe'); $('optHint').onclick = () => toggleOpt('hints');
-els.name.value = store.get('cc_name', ''); els.dept.value = store.get('cc_dept', ''); G.name = cleanName(els.name.value); G.dept = cleanDept(els.dept.value); G.locked = store.get('cc_locked', '') === '1' && !!G.name && !!G.dept; G.best = +store.get('cc_best', 0); G.bestTime = +store.get('cc_besttime', 0); els.bestMenu.textContent = fmtNum(G.best);
+G.id = cleanId(store.get('cc_id', '')); G.name = cleanName(store.get('cc_name', '')); G.dept = cleanDept(store.get('cc_dept', '')); G.locked = store.get('cc_locked', '') === '1' && !!G.id && !!G.name; els.name.value = G.locked ? G.name : ''; els.dept.value = ''; G.best = +store.get('cc_best', 0); G.bestTime = +store.get('cc_besttime', 0); els.bestMenu.textContent = fmtNum(G.best);
 musicStart(); setTimeout(bootDone, 4500); buildLegend(); syncSettings(); resize(); newGrid(); goMenu(); loadData(); renderInstall();
 $('btnInstMenu').onclick = doInstall; $('btnInstall').onclick = doInstall; $('instOk').onclick = closeInstHelp; $('instClose').onclick = closeInstHelp;
-$('btnSwitch').onclick = () => { G.locked = false; store.set('cc_locked', ''); G.status = null; els.name.value = ''; els.dept.value = ''; G.name = ''; G.dept = ''; renderPlayInfo(); try { els.name.focus(); } catch (e) { /* ignore */ } };
-[els.name, els.dept].forEach(i => { i.addEventListener('animationend', () => i.classList.remove('shake')); i.addEventListener('keydown', e => { if (e.key === 'Enter') startGame(); e.stopPropagation(); }); }); requestAnimationFrame(loop);
+$('btnSwitch').onclick = () => { signOut(); try { els.name.focus(); } catch (e) { /* ignore */ } };
+[els.name].forEach(i => { i.addEventListener('animationend', () => i.classList.remove('shake')); i.addEventListener('keydown', e => { if (e.key === 'Enter') startGame(); e.stopPropagation(); }); }); requestAnimationFrame(loop);
 if (window.ResizeObserver) { try { new ResizeObserver(queueFit).observe(document.body); } catch (_) { /* ignore */ } }
 window.__SI = { drawGem, drawTech, GEM, setScale(a, b) { SC = a; DPR = b; }, G, SND, PREF, resetGame, startGame, update, render, resize, goMenu, pauseGame, resumeGame, showOver, findMoves, findMatches, trySwap, spawnEnemy, killEnemy, hurtWorm, applyEffect, endGame, nextRound, foeFor, newGrid, shuffleBoard, pDown, pMove, pUp, cellAt, ENEMY, GEM, L, ORDER, BOSSES,
   get grid() { return grid; }, get phase() { return phase; }, get enemies() { return enemies; }, get W() { return W; }, get H() { return H; }, get banner() { return banner; }, get chain() { return chain; } };
