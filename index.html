@@ -1335,6 +1335,12 @@ function refreshBoards(cb) {
   const s = srv(); if (!s || G.backendOld) { if (cb) cb(); return; }
   try { s.withSuccessHandler(d => { if (d && d.ok && d.v === 2) { board = d.board || []; depts = d.depts || []; renderBoard(els.boardMenu, meObj()); } if (cb) cb(); }).withFailureHandler(() => { if (cb) cb(); }).getGameData(); } catch (e) { if (cb) cb(); }
 }
+let lkT = 0, lkSeq = 0;
+function lookupId(id) {
+  const s = srv(); if (!s || G.backendOld) return; const seq = ++lkSeq;
+  try { s.withSuccessHandler(r => { if (seq !== lkSeq || G.locked || cleanId(els.name.value) !== id) return; els.playInfoTxt.innerHTML = r && r.ok ? (r.locked ? '<b>This ID is registered on another phone.</b> Ask the admin to reset it.' : '&#10004; <b>' + escH(r.name) + '</b>' + (r.dept ? ' (' + escH(r.dept) + ')' : '') + ' &mdash; is this you? Tap PLAY.') : (r && r.error === 'ID_NOT_FOUND' ? '<b>Employee ID not found.</b> Check it and try again.' : ''); }).withFailureHandler(() => {}).checkId({ id, dev: DEV }); } catch (e) { /* ignore */ }
+}
+function onIdTyping() { if (G.locked) return; clearTimeout(lkT); const id = cleanId(els.name.value); if (id.replace(/\D/g, '').length < 8) { lkSeq++; renderPlayInfo(); return; } lkT = setTimeout(() => lookupId(id), 700); }
 function openLB() { if (lbOpen) return; lbOpen = true; try { SND.init(); SND.click(); } catch (e) { /* ignore */ } show($('lb'), true); renderLB(); refreshBoards(() => { if (lbOpen) renderLB(); }); }
 function closeLB() { lbOpen = false; show($('lb'), false); }
 function applyData(d) {
@@ -1364,13 +1370,13 @@ function claimRun(id, cb0) {
   const cb = r => { if (r && r.status) adoptIdentity(r.status); cb0(r); }, s = srv();
   const offline = () => { if (G.locked && G.name && cleanId(id) === G.id) cb(localStart({ name: G.name, dept: G.dept || '' })); else cb0({ ok: false, error: 'OFFLINE' }); };
   if (!s || G.backendOld) { offline(); return; }
-  try { s.withSuccessHandler(res => { if (res && res.ok) cb(res); else if (res && res.error === 'ID_NOT_FOUND') cb0({ ok: false, error: 'ID_NOT_FOUND' }); else offline(); }).withFailureHandler(offline).startRun({ id }); } catch (e) { offline(); }
+  try { s.withSuccessHandler(res => { if (res && res.ok) cb(res); else if (res && (res.error === 'ID_NOT_FOUND' || res.error === 'DEVICE_LOCKED' || res.error === 'NEED_UPDATE')) cb0({ ok: false, error: res.error }); else offline(); }).withFailureHandler(offline).startRun({ id, dev: DEV }); } catch (e) { offline(); }
 }
 function refreshStatus() {
   if (!G.id || !G.name) { G.status = null; renderPlayInfo(); return; }
   const local = () => { G.status = statusOf(localPlayers()[pKey(G.name, G.dept || '')]); renderPlayInfo(); }, s = srv();
   if (!s || G.backendOld) { local(); return; }
-  try { s.withSuccessHandler(res => { if (res && res.ok) { G.status = res.status; adoptIdentity(res.status); renderPlayInfo(); } else if (res && res.error === 'ID_NOT_FOUND') signOut(); else local(); }).withFailureHandler(local).getPlayer({ id: G.id }); } catch (e) { local(); }
+  try { s.withSuccessHandler(res => { if (res && res.ok) { G.status = res.status; adoptIdentity(res.status); renderPlayInfo(); } else if (res && (res.error === 'ID_NOT_FOUND' || res.error === 'DEVICE_LOCKED')) { signOut(); els.playInfoTxt.innerHTML = '<b>' + idErrText(res.error) + '</b>'; } else local(); }).withFailureHandler(local).getPlayer({ id: G.id, dev: DEV }); } catch (e) { local(); }
 }
 function signOut() { G.locked = false; G.id = ''; G.name = ''; G.dept = ''; G.status = null; store.set('cc_locked', ''); store.set('cc_id', ''); store.set('cc_name', ''); store.set('cc_dept', ''); els.name.value = ''; els.dept.value = ''; renderPlayInfo(); }
 function renderPlayInfo() {
@@ -1386,6 +1392,8 @@ function submitScore(payload, done) {
 }
 const cleanName = v => String(v || '').replace(/[\u0000-\u001f<>&"\\\/]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
 const cleanId = v => String(v || '').replace(/[^A-Za-z0-9\- ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+const DEV = (() => { const mk = () => { try { const a = new Uint8Array(16); crypto.getRandomValues(a); return Array.from(a, b => (b < 16 ? '0' : '') + b.toString(16)).join(''); } catch (e) { return (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + 'x'.repeat(24)).replace(/[^a-z0-9]/g, 'x').slice(0, 32); } }; try { let d = localStorage.getItem('mapecon_dev'); if (!d || !/^[A-Za-z0-9]{20,64}$/.test(d)) { d = mk(); localStorage.setItem('mapecon_dev', d); } return d; } catch (e) { return mk(); } })();   // this phone's secret code (shared by both games, never shown)
+const idErrText = e => e === 'ID_NOT_FOUND' ? 'Employee ID not found. Check it and try again.' : e === 'DEVICE_LOCKED' ? 'This Employee ID is registered on another phone. Ask the admin to reset it.' : e === 'NEED_UPDATE' ? 'Please close and reopen the game to update it.' : 'Cannot reach the game server. Check your internet and try again.';
 const cleanDept = v => String(v || '').replace(/[\u0000-\u001f<>&"\\\/]/g, '').replace(/\s+/g, ' ').trim().slice(0, 22);
 let bootT0 = performance.now(), bootGone = false;
 function musicStart() { try { SND.init(); if (SND.ctx) { SND.intense = false; SND.startMusic(); } } catch (e) { /* ignore */ } }
@@ -1426,8 +1434,8 @@ function startGame() {
     if (!res.ok) {
       readyHide(); if (G.state === 'paused' || G.state === 'over') goMenu();
       const bad = els.name; bad.classList.remove('shake'); void bad.offsetWidth; bad.classList.add('shake');
-      els.menuTip.innerHTML = res.error === 'ID_NOT_FOUND' ? '<b style="color:#ffd84a">Employee ID not found. Check it and try again.</b>' : '<b style="color:#ffd84a">Cannot reach the game server. Check your internet and try again.</b>';
-      if (res.error === 'ID_NOT_FOUND' && G.locked) signOut(); return;
+      els.menuTip.innerHTML = '<b style="color:#ffd84a">' + idErrText(res.error) + '</b>';
+      if ((res.error === 'ID_NOT_FOUND' || res.error === 'DEVICE_LOCKED') && G.locked) signOut(); return;
     }
     G.status = res.status || G.status; G.id = id; G.locked = true; els.name.value = G.name;
     store.set('cc_locked', '1'); store.set('cc_id', G.id); store.set('cc_name', G.name); store.set('cc_dept', G.dept || '');
@@ -1448,7 +1456,7 @@ function closeSettings() { quitReset(); show(els.settings, false); if (settingsF
 function syncSettings() { [['optSound', 'sound', 'SOUND EFFECTS'], ['optMusic', 'music', 'MUSIC'], ['optVibe', 'vibe', 'VIBRATION'], ['optHint', 'hints', 'MOVE HINTS']].forEach(o => { const b = $(o[0]); b.textContent = o[2] + ': ' + (PREF[o[1]] ? 'ON' : 'OFF'); b.classList.toggle('off', !PREF[o[1]]); }); $('btnSound').classList.toggle('off', !PREF.sound); }
 function toggleOpt(k) { PREF[k] = !PREF[k]; savePref(); SND.init(); SND.apply(); syncSettings(); if (k === 'music' && G.state === 'paused') { /* music restarts on resume */ } }
 function showOver() {
-  overShown = true; const payload = { id: G.id, name: G.name, dept: G.dept || '', score: Math.floor(G.score), round: G.level, seconds: Math.floor(G.elapsed) };
+  overShown = true; const payload = { id: G.id, dev: DEV, name: G.name, dept: G.dept || '', score: Math.floor(G.score), round: G.level, seconds: Math.floor(G.elapsed) };
   const newBest = G.score > G.best && G.score > 0, prevTime = +store.get('cc_besttime', 0), newTime = G.elapsed > prevTime;
   if (G.score > +store.get('cc_best', 0)) store.set('cc_best', String(Math.floor(G.score))); if (newTime) store.set('cc_besttime', String(Math.floor(G.elapsed)));
   const prevBest = G.best; G.bestTime = Math.max(prevTime, G.elapsed);
@@ -1606,7 +1614,7 @@ G.id = cleanId(store.get('cc_id', '')); G.name = cleanName(store.get('cc_name', 
 musicStart(); setTimeout(bootDone, 4500); buildLegend(); syncSettings(); resize(); newGrid(); goMenu(); loadData(); renderInstall();
 $('btnInstMenu').onclick = doInstall; $('btnInstall').onclick = doInstall; $('instOk').onclick = closeInstHelp; $('instClose').onclick = closeInstHelp;
 $('btnSwitch').onclick = () => { signOut(); try { els.name.focus(); } catch (e) { /* ignore */ } };
-[els.name].forEach(i => { i.addEventListener('animationend', () => i.classList.remove('shake')); i.addEventListener('keydown', e => { if (e.key === 'Enter') startGame(); e.stopPropagation(); }); }); requestAnimationFrame(loop);
+els.name.addEventListener('input', onIdTyping); [els.name].forEach(i => { i.addEventListener('animationend', () => i.classList.remove('shake')); i.addEventListener('keydown', e => { if (e.key === 'Enter') startGame(); e.stopPropagation(); }); }); requestAnimationFrame(loop);
 if (window.ResizeObserver) { try { new ResizeObserver(queueFit).observe(document.body); } catch (_) { /* ignore */ } }
 window.__SI = { drawGem, drawTech, GEM, setScale(a, b) { SC = a; DPR = b; }, G, SND, PREF, resetGame, startGame, update, render, resize, goMenu, pauseGame, resumeGame, showOver, findMoves, findMatches, trySwap, spawnEnemy, killEnemy, hurtWorm, applyEffect, endGame, nextRound, foeFor, newGrid, shuffleBoard, pDown, pMove, pUp, cellAt, ENEMY, GEM, L, ORDER, BOSSES,
   get grid() { return grid; }, get phase() { return phase; }, get enemies() { return enemies; }, get W() { return W; }, get H() { return H; }, get banner() { return banner; }, get chain() { return chain; } };
