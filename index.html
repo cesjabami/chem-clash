@@ -151,6 +151,34 @@ body.portrait .menu-card{padding:16px 14px}
 .small-card .set-actions .btn{flex:1 1 0;min-width:0;max-width:220px;margin:6px 0;padding:0 14px}
 .boot.tap .boot-txt{font-family:var(--title);font-size:20px;letter-spacing:4px;color:var(--gold);opacity:1;animation:quitpulse .7s ease-in-out infinite alternate}
 .boot.tap .boot-bar{opacity:.35}
+/* full leaderboard */
+.btn.full{width:100%;margin-top:10px;height:40px;font-size:12px;padding:0 10px}
+#lb{z-index:60}
+.lb-card{width:min(560px,100%);position:relative;padding:16px 20px}
+.lb-card h2{margin:0 0 8px;font-family:var(--title);font-weight:400;font-size:20px;letter-spacing:2px;color:var(--gold)}
+.lb-x{position:absolute;right:12px;top:10px;width:34px;height:34px;border-radius:10px;border:2px solid var(--line);background:rgba(255,255,255,.1);color:#fff;font-size:22px;line-height:1;cursor:pointer}
+.lb-me{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:14px;padding:8px 10px;margin-bottom:10px;text-align:left}
+.lb-who{font-size:14px;margin-bottom:6px}.lb-who b{font-family:var(--title);font-weight:400;color:#fff;font-size:16px}.lb-who span{color:#9fb0e8;margin-left:8px}
+.lb-stats{display:grid;grid-template-columns:1fr 1.8fr 1fr;gap:6px;text-align:center}
+.lb-stats div{background:rgba(0,0,0,.25);border-radius:10px;padding:5px 4px}
+.lb-stats span{display:block;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:#9fb0e8}
+.lb-stats b{display:block;font-family:var(--title);font-weight:400;font-size:clamp(14px,3.6vw,19px);color:var(--gold)}
+.lb-stats .wide b{font-size:clamp(20px,5.4vw,28px);color:#fff}
+.lb-stats small{display:block;font-size:10px;color:#9fb0e8}
+.lb-note{font-size:13px;color:#dfe5ff;text-align:center}
+.tabs{display:flex;gap:6px;margin:2px 0 8px}
+.tabs button{flex:1;font-family:var(--title);font-size:12px;letter-spacing:1px;color:#fff;cursor:pointer;padding:7px 8px;border:2px solid var(--line);border-radius:10px;background:rgba(255,255,255,.08)}
+.tabs button.on{background:linear-gradient(#ffe27a,#ffb81f);color:#2a1d00;border-color:#ffb81f}
+.lb-board{max-height:min(46vh,340px);overflow:auto;text-align:left;margin-bottom:6px;-webkit-overflow-scrolling:touch}
+.lb-board li{display:flex;gap:8px;align-items:center;padding:5px 6px;border-radius:8px;font-size:14px}
+.lb-board li:nth-child(odd){background:rgba(255,255,255,.05)}
+.lb-board li .rk{width:26px;color:var(--gold);font-family:var(--title)}
+.lb-board li .nm{flex:1;text-align:left}.lb-board li .nm small{display:block;font-size:10px;color:#9fb0e8;line-height:1}
+.lb-board li .sc{font-family:var(--title);color:#fff}
+.lb-board li.me{background:rgba(125,255,176,.2) !important}
+.lb-board li.empty{display:block;text-align:center;color:#9fb0e8}
+.lb-foot{font-size:12px;color:#9fb0e8;margin:4px 0 10px;min-height:16px}
+@media (max-height:500px) and (orientation:landscape){.lb-card{padding:10px 16px}.lb-card h2{font-size:16px;margin-bottom:4px}.lb-me{display:flex;align-items:center;gap:10px;padding:5px 8px;margin-bottom:6px}.lb-who{margin:0;flex:1;white-space:nowrap}.lb-stats{flex:2;gap:4px}.lb-stats div{padding:2px 4px}.lb-stats b{font-size:14px}.lb-stats .wide b{font-size:16px}.lb-stats small{display:none}.lb-board{max-height:34vh}.lb-foot{margin:2px 0 6px}.tabs{margin-bottom:5px}.tabs button{padding:4px 8px}}
 </style>
 
 </head>
@@ -193,8 +221,22 @@ body.portrait .menu-card{padding:16px 14px}
           <ol id="boardMenu"></ol>
           <div class="best" style="font-size:11px;opacity:.75">Scores add up across every game.</div>
           <div class="best">BEST SCORE <b id="bestMenu">0</b></div>
+          <button id="btnLB" class="btn ghost sm full" type="button">FULL LEADERBOARD</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- ================= FULL LEADERBOARD ================= -->
+  <div id="lb" class="overlay hidden">
+    <div class="card lb-card">
+      <button id="lbX" class="lb-x" type="button" aria-label="Close">&times;</button>
+      <h2>&#127942; LEADERBOARD</h2>
+      <div class="lb-me" id="lbMe"></div>
+      <div class="tabs"><button type="button" class="on" data-tab="players">Players</button><button type="button" data-tab="depts">Departments</button></div>
+      <ol id="lbBoard" class="lb-board"></ol>
+      <div class="lb-foot" id="lbFoot"></div>
+      <button id="lbBack" class="btn" type="button">BACK</button>
     </div>
   </div>
 
@@ -257,7 +299,7 @@ body.portrait .menu-card{padding:16px 14px}
             <button id="btnMenu" class="btn ghost">MENU</button>
           </div>
         </div>
-        <div class="over-side"><h3>TOP TECHNICIANS</h3><ol id="boardOver" class="over-board"></ol></div>
+        <div class="over-side"><h3>TOP TECHNICIANS</h3><ol id="boardOver" class="over-board"></ol><button id="btnLBover" class="btn ghost sm full" type="button">FULL LEADERBOARD</button></div>
       </div>
     </div>
   </div>
@@ -1260,7 +1302,7 @@ function toWorld(e) { const r = cv.getBoundingClientRect(); return { x: (e.clien
 cv.addEventListener('pointerdown', e => { if (G.state !== 'playing') return; SND.init(); const p = toWorld(e); pDown(p.x, p.y); try { cv.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ } e.preventDefault(); });
 cv.addEventListener('pointermove', e => { if (G.state !== 'playing') return; const p = toWorld(e); pMove(p.x, p.y); });
 cv.addEventListener('pointerup', pUp); cv.addEventListener('pointercancel', pUp);
-window.addEventListener('keydown', e => { if (e.repeat) return; if (document.activeElement && document.activeElement.tagName === 'INPUT') return; const k = e.key.toLowerCase(); if (k === 'p' || k === 'escape') togglePause(); else if (k === 'm') { PREF.sound = !PREF.sound; PREF.music = PREF.sound; savePref(); SND.apply(); syncSettings(); } else if (k === 'f') toggleFullscreen(); });
+window.addEventListener('keydown', e => { if (e.repeat) return; if (document.activeElement && document.activeElement.tagName === 'INPUT') return; const k = e.key.toLowerCase(); if (lbOpen) { if (k === 'escape') closeLB(); return; } if (k === 'p' || k === 'escape') togglePause(); else if (k === 'm') { PREF.sound = !PREF.sound; PREF.music = PREF.sound; savePref(); SND.apply(); syncSettings(); } else if (k === 'f') toggleFullscreen(); });
 
 /* ============================== UI =================================== */
 const els = { menu: $('menu'), over: $('over'), pause: $('pause'), settings: $('settings'), hudBtns: $('hudBtns'), btnPlay: $('btnPlay'), btnAgain: $('btnAgain'), name: $('nameInput'), dept: $('deptInput'), playInfo: $('playInfo'), playInfoTxt: $('playInfoTxt'), btnSwitch: $('btnSwitch'), menuTip: $('menuTip'), btnInstMenu: $('btnInstMenu'), btnInstall: $('btnInstall'), instNote: $('instNote'), inst: $('inst'), instSub: $('instSub'), instSteps: $('instSteps'), instArrow: $('instArrow'), ready: $('ready'), readyNum: $('readyNum'), readyTxt: $('readyTxt'), boot: $('boot'), boardMenu: $('boardMenu'), boardOver: $('boardOver'), bestMenu: $('bestMenu') };
@@ -1273,9 +1315,31 @@ function renderBoard(ol, me, max) {
   ol.innerHTML = ''; const rows = (board || []).slice(0, max || 6); if (!rows.length) { ol.innerHTML = '<li class="empty">No scores yet. Be the first!</li>'; return; }
   rows.forEach((b, i) => { const li = document.createElement('li'); if (me && nk(b.name) === nk(me.name) && nk(b.dept) === nk(me.dept)) li.className = 'me'; li.innerHTML = '<span class="rk">' + (i + 1) + '</span><span class="nm"></span><span class="sc"></span>'; li.children[1].textContent = b.name; if (b.dept) { const sm = document.createElement('small'); sm.textContent = b.dept; li.children[1].appendChild(sm); } li.children[2].textContent = fmtNum(b.score); ol.appendChild(li); });
 }
+/* ---- full leaderboard (players + departments), like Mosquito Survival ---- */
+let depts = [], lbOpen = false, lbTab = 'players';
+const escH = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function renderDepts(ol, max) {
+  ol.innerHTML = ''; const rows = (depts || []).slice(0, max || 25); if (!rows.length) { ol.innerHTML = '<li class="empty">No departments yet.</li>'; return; }
+  const mine = nk(G.dept || '');
+  rows.forEach((d, i) => { const li = document.createElement('li'); if (mine && nk(d.dept) === mine) li.className = 'me'; li.innerHTML = '<span class="rk">' + (i + 1) + '</span><span class="nm"></span><span class="sc"></span>'; li.children[1].textContent = d.dept; const sm = document.createElement('small'); sm.textContent = d.players + (d.players === 1 ? ' player' : ' players'); li.children[1].appendChild(sm); li.children[2].textContent = fmtNum(d.score); ol.appendChild(li); });
+}
+function renderLB() {
+  const st = G.status, me = $('lbMe');
+  me.innerHTML = G.name && st ? '<div class="lb-who"><b>' + escH(G.name) + '</b><span>' + escH(G.dept || '') + '</span></div><div class="lb-stats"><div><span>Rank</span><b>' + (st.rank ? '#' + st.rank : '-') + '</b><small>of ' + st.of + '</small></div><div class="wide"><span>Total score</span><b>' + fmtNum(st.total) + '</b></div><div><span>Games today</span><b>' + st.used + '/' + st.limit + '</b></div></div>' : '<div class="lb-note">Type your Employee ID and play a game to get on the board.</div>';
+  document.querySelectorAll('#lb .tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === lbTab));
+  if (lbTab === 'depts') renderDepts($('lbBoard'), 25); else renderBoard($('lbBoard'), meObj(), 25);
+  $('lbFoot').textContent = lbTab === 'depts' ? 'Departments are ranked by the total of their players.' : (st && st.rank > 25 ? 'You are #' + st.rank + '. ' : '') + 'Scores add up across every game and every day.';
+  queueFit();
+}
+function refreshBoards(cb) {
+  const s = srv(); if (!s || G.backendOld) { if (cb) cb(); return; }
+  try { s.withSuccessHandler(d => { if (d && d.ok && d.v === 2) { board = d.board || []; depts = d.depts || []; renderBoard(els.boardMenu, meObj()); } if (cb) cb(); }).withFailureHandler(() => { if (cb) cb(); }).getGameData(); } catch (e) { if (cb) cb(); }
+}
+function openLB() { if (lbOpen) return; lbOpen = true; try { SND.init(); SND.click(); } catch (e) { /* ignore */ } show($('lb'), true); renderLB(); refreshBoards(() => { if (lbOpen) renderLB(); }); }
+function closeLB() { lbOpen = false; show($('lb'), false); }
 function applyData(d) {
   if (!d || !d.ok) { bootDone(); return; }
-  if (d.v === 2) { G.backendOld = false; board = d.board || []; serverHigh = (d.high && d.high.score) || 0; } else { G.backendOld = true; board = localBoards().board; serverHigh = 0; }
+  if (d.v === 2) { G.backendOld = false; depts = d.depts || []; board = d.board || []; serverHigh = (d.high && d.high.score) || 0; } else { G.backendOld = true; board = localBoards().board; serverHigh = 0; }
   if (d.v === 2) { G.best = serverHigh; store.set('cc_best', String(Math.floor(serverHigh))); } else G.best = Math.max(G.best, +store.get('cc_best', 0));
   els.bestMenu.textContent = fmtNum(G.best); renderBoard(els.boardMenu, meObj()); bootDone();
 }
@@ -1394,7 +1458,7 @@ function showOver() {
   $('ovRecord').classList.toggle('hidden', !newBest); $('ovRecord').textContent = 'NEW HIGH SCORE!';
   $('ovRank').textContent = 'Saving your score...'; renderBoard(els.boardOver, null); show(els.over, true); show(els.hudBtns, false);
   submitScore(payload, res => {
-    if (res.board) board = res.board; if (res.status) { G.status = res.status; adoptIdentity(res.status); } if (res.high && res.high.score != null) serverHigh = res.high.score;
+    if (res.board) board = res.board; if (res.depts) depts = res.depts; if (res.status) { G.status = res.status; adoptIdentity(res.status); } if (res.high && res.high.score != null) serverHigh = res.high.score;
     G.best = Math.max(G.best, G.score, serverHigh); const st = G.status;
     $('ovBest').textContent = fmtNum(G.best); $('ovRecord').classList.toggle('hidden', !(res.isNewRecord || (newBest && res.local)));
     $('ovRank').innerHTML = !st ? 'Score saved.' : (res.limited ? '<b>Not added</b> (all ' + st.limit + ' games used today)' : '<b>+' + fmtNum(G.score) + '</b> added') + ' &middot; Your total: <b>' + fmtNum(st.total) + '</b>' + (st.rank ? ' &middot; Rank <b>#' + st.rank + '</b>' : '') + '<br>Games left today: <b>' + st.left + '</b>' + (res.local ? ' <small>(saved on this device)</small>' : '');
@@ -1535,6 +1599,7 @@ function loop(ms) {
 /* ============================== BOOT ================================= */
 $('btnPlay').onclick = startGame; $('btnAgain').onclick = startGame; $('btnMenu').onclick = goMenu; $('btnMenu2').onclick = goMenu; $('btnResume').onclick = resumeGame;
 $('btnRestart').onclick = startGame; $('btnSet1').onclick = () => openSettings('menu'); $('btnSet2').onclick = () => openSettings('pause'); $('btnBack').onclick = closeSettings;
+$('btnLB').onclick = openLB; $('btnLBover').onclick = openLB; $('lbBack').onclick = closeLB; $('lbX').onclick = closeLB; document.querySelectorAll('#lb .tabs button').forEach(b => { b.onclick = () => { lbTab = b.dataset.tab; renderLB(); }; });
 $('btnPause').onclick = togglePause; $('btnSound').onclick = () => { PREF.sound = !PREF.sound; savePref(); SND.init(); SND.apply(); syncSettings(); }; $('btnFull').onclick = toggleFullscreen; $('optFull').onclick = toggleFullscreen;
 $('optSound').onclick = () => toggleOpt('sound'); $('optMusic').onclick = () => toggleOpt('music'); $('optVibe').onclick = () => toggleOpt('vibe'); $('optHint').onclick = () => toggleOpt('hints');
 G.id = cleanId(store.get('cc_id', '')); G.name = cleanName(store.get('cc_name', '')); G.dept = cleanDept(store.get('cc_dept', '')); G.locked = store.get('cc_locked', '') === '1' && !!G.id && !!G.name; els.name.value = G.locked ? G.name : ''; els.dept.value = ''; G.best = +store.get('cc_best', 0); G.bestTime = +store.get('cc_besttime', 0); els.bestMenu.textContent = fmtNum(G.best);
